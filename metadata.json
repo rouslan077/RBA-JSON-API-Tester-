@@ -1,0 +1,5 @@
+{
+  "name": "API standard JSON tester",
+  "description": "A dark-themed, high-performance JSON editor with real-time value synchronization across identical keys, undo/redo history, and file management.",
+  "requestFramePermissions": []
+}

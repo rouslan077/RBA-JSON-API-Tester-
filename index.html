@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JSON Tester</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              bgDark: '#050505',
+              bgSurface: '#0F0F0F',
+              bgHover: '#1A1A1A',
+              border: '#222222',
+              accent: '#22c55e', // Green-500
+              accentGlow: 'rgba(34, 197, 94, 0.15)',
+              textMain: '#EDEDED',
+              textMuted: '#888888',
+            },
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+              mono: ['Fira Code', 'monospace'],
+            },
+            boxShadow: {
+              'glow': '0 0 10px rgba(34, 197, 94, 0.1)',
+            }
+          }
+        }
+      }
+    </script>
+    <style>
+      body {
+        background-color: #050505;
+        color: #EDEDED;
+      }
+      /* Custom scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #333;
+        border-radius: 3px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #444;
+      }
+      
+      .animate-fade-in {
+        animation: fadeIn 0.3s ease-out;
+      }
+      
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(5px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      /* --- Line Numbering & Alignment System --- */
+      
+      .json-tree-root {
+        counter-reset: line-counter;
+        padding-left: 3.5rem; /* Gutter width space */
+        position: relative;
+        min-height: 100%;
+        
+        /* Define indentation variables matching the .json-indent-block class */
+        /* Padding 0.75rem (12px) + Margin 5px = 17px per level */
+        --indent-per-level: 17px; 
+        --gutter-width: 3.5rem;
+      }
+
+      /* Visual Gutter Column Background */
+      .json-tree-root::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 3rem;
+        background: transparent; /* Seamless blend with editor bg */
+        border-right: 1px solid #111; /* Very subtle separation */
+        z-index: 0;
+      }
+
+      .json-line {
+        position: relative;
+        font-family: 'Fira Code', monospace;
+        line-height: 1.6;
+      }
+
+      /* Content wrapper to ensure chevron doesn't push text, aligning keys and braces */
+      .json-line-content {
+        position: relative;
+        padding-left: 1.25rem; /* Space for the chevron icon */
+      }
+
+      /* Indentation Block with Guide Line */
+      .json-indent-block {
+        margin-left: 5px;
+        padding-left: 0.75rem; /* 12px */
+        border-left: 1px solid #222; /* Subtle guide line */
+        position: relative;
+        /* hover effect on guide line */
+        transition: border-color 0.2s;
+      }
+      .json-indent-block:hover {
+        border-left-color: #333;
+      }
+
+      /* Line Number */
+      .json-line::before {
+        counter-increment: line-counter;
+        content: counter(line-counter);
+        position: absolute;
+        
+        /* 
+           ABSOLUTE ALIGNMENT:
+           Pulls the number back to the fixed gutter column.
+           Formula: -1 * ( (Depth * Indent) + GutterWidth ) + Offset
+        */
+        left: calc( -1 * ( (var(--depth) * var(--indent-per-level)) + var(--gutter-width) ) + 0.2rem );
+        
+        width: 2rem;
+        text-align: right;
+        color: #444; /* Very subtle */
+        font-size: 0.75em; /* Relative size so it zooms with text */
+        top: 50%; /* Center vertically */
+        transform: translateY(-50%);
+        user-select: none;
+        opacity: 0.5;
+        z-index: 10;
+        pointer-events: none;
+        line-height: 1;
+      }
+
+      .json-line:hover::before {
+        color: #777;
+        opacity: 1;
+      }
+
+      /* Delete Button */
+      .delete-btn {
+        position: absolute;
+        left: calc( -1 * ( (var(--depth) * var(--indent-per-level)) + var(--gutter-width) ) + 2.3rem );
+        top: 50%;
+        transform: translateY(-50%);
+        width: 14px;
+        height: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #ef4444; 
+        opacity: 0;
+        cursor: pointer;
+        transition: all 0.1s ease;
+        z-index: 20;
+        border-radius: 2px;
+      }
+
+      .delete-btn:hover {
+        background: #ef4444;
+        color: white;
+      }
+
+      .json-line:hover .delete-btn {
+        opacity: 1;
+      }
+
+      /* Chevron Icon Positioning */
+      .chevron-icon {
+        position: absolute;
+        left: 2px;
+        top: 50%;
+        transform: translateY(-50%);
+        transition: transform 0.15s;
+      }
+      
+      .chevron-icon.closed {
+        transform: translateY(-50%) rotate(-90deg);
+      }
+
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "react/": "https://aistudiocdn.com/react@^19.2.0/",
+    "react": "https://aistudiocdn.com/react@^19.2.0",
+    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.555.0",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/"
+  }
+}
+</script>
+</head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
