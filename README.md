@@ -1,20 +1,14 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
 
-# Run and deploy your AI Studio app
+This application is designed to make payload editing faster, safer, and more intuitive — a tool built to streamline your workflow and eliminate the usual JSON headaches.
 
-This contains everything you need to run your app locally.
+- Lets you clean the entire payload in one click.
+- Synchronizes field values so updates are propagated across the whole payload.
+- Lets you save and reuse payload variants.
+- Allows quick removal of unnecessary lines.
+- Makes navigation through entities effortless.
+- Counts how many child items exist under a parent entity.
+- Lets you create folders to stay organized.
+- Enables instant copying (Ctrl+C) of your working payload to paste into SAP.
+- Protects your work by preventing accidental deletion of brackets, columns, or anything that could break the technical structure.
 
-View your app in AI Studio: https://ai.studio/apps/drive/1UjSpcwSgbcn4rDyXQJUUWh7nO7pj4gi6
-
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Designed by Rouslan Bjakhov
