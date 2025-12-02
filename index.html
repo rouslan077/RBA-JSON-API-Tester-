@@ -1,9 +1,11 @@
+
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>JSON Tester</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>API JSON Tester</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
     <script>
@@ -19,6 +21,7 @@
               accentGlow: 'rgba(34, 197, 94, 0.15)',
               textMain: '#EDEDED',
               textMuted: '#888888',
+              glassBorder: 'rgba(255, 255, 255, 0.1)',
             },
             fontFamily: {
               sans: ['Inter', 'sans-serif'],
@@ -26,16 +29,37 @@
             },
             boxShadow: {
               'glow': '0 0 10px rgba(34, 197, 94, 0.1)',
+              'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.37)',
             }
           }
         }
       }
     </script>
     <style>
+      html, body, #root {
+        height: 100%;
+        width: 100%;
+        overflow: hidden; /* Strict lock to prevent window scroll */
+        margin: 0;
+        padding: 0;
+        position: fixed; /* Safety measure against mobile bounce */
+        scroll-behavior: smooth;
+        background-color: #000000; /* Match title bar */
+      }
       body {
-        background-color: #050505;
         color: #EDEDED;
       }
+
+      /* Desktop App Region Utilities */
+      .drag-region {
+        -webkit-app-region: drag;
+        app-region: drag;
+      }
+      .no-drag {
+        -webkit-app-region: no-drag;
+        app-region: no-drag;
+      }
+
       /* Custom scrollbar */
       ::-webkit-scrollbar {
         width: 6px;
@@ -67,7 +91,12 @@
         counter-reset: line-counter;
         padding-left: 3.5rem; /* Gutter width space */
         position: relative;
-        min-height: 100%;
+        /* Ensure scrolling happens here */
+        overflow-y: auto;
+        overflow-x: auto;
+        height: 100%;
+        will-change: transform; /* Hint for compositing */
+        contain: strict; /* ISOLATE EVERYTHING */
         
         /* Define indentation variables matching the .json-indent-block class */
         /* Padding 0.75rem (12px) + Margin 5px = 17px per level */
@@ -82,9 +111,10 @@
         left: 0;
         top: 0;
         bottom: 0;
+        min-height: 100%; /* Cover scroll area */
         width: 3rem;
-        background: transparent; /* Seamless blend with editor bg */
-        border-right: 1px solid #111; /* Very subtle separation */
+        background: transparent; 
+        border-right: 1px solid #111;
         z-index: 0;
       }
 
@@ -92,22 +122,32 @@
         position: relative;
         font-family: 'Fira Code', monospace;
         line-height: 1.6;
+        /* Performance: Don't calculate layout for off-screen lines */
+        content-visibility: auto; 
+        contain-intrinsic-size: 1.6em; /* Exact height of one line */
       }
 
-      /* Content wrapper to ensure chevron doesn't push text, aligning keys and braces */
       .json-line-content {
         position: relative;
-        padding-left: 1.25rem; /* Space for the chevron icon */
+        padding-left: 1.25rem;
       }
 
-      /* Indentation Block with Guide Line */
+      /* HIGH PERFORMANCE RENDER OPTIMIZATION */
       .json-indent-block {
         margin-left: 5px;
-        padding-left: 0.75rem; /* 12px */
-        border-left: 1px solid #222; /* Subtle guide line */
+        padding-left: 0.75rem; 
+        border-left: 1px solid #222;
         position: relative;
-        /* hover effect on guide line */
         transition: border-color 0.2s;
+        
+        /* 
+           MAGIC SAUCE FOR 10K+ LINES:
+           1. content-visibility: Skip rendering off-screen.
+           2. contain: layout paint style: Changes inside don't trigger global reflow.
+        */
+        content-visibility: auto; 
+        contain-intrinsic-size: 0 500px; 
+        contain: layout paint style;
       }
       .json-indent-block:hover {
         border-left-color: #333;
@@ -118,19 +158,12 @@
         counter-increment: line-counter;
         content: counter(line-counter);
         position: absolute;
-        
-        /* 
-           ABSOLUTE ALIGNMENT:
-           Pulls the number back to the fixed gutter column.
-           Formula: -1 * ( (Depth * Indent) + GutterWidth ) + Offset
-        */
         left: calc( -1 * ( (var(--depth) * var(--indent-per-level)) + var(--gutter-width) ) + 0.2rem );
-        
         width: 2rem;
         text-align: right;
-        color: #444; /* Very subtle */
-        font-size: 0.75em; /* Relative size so it zooms with text */
-        top: 50%; /* Center vertically */
+        color: #444; 
+        font-size: 0.75em; 
+        top: 50%;
         transform: translateY(-50%);
         user-select: none;
         opacity: 0.5;
@@ -185,6 +218,55 @@
         transform: translateY(-50%) rotate(-90deg);
       }
 
+      /* LIQUID GLASS SEARCH HIGHLIGHTING (Green Theme) */
+      
+      /* Standard Search Highlight (Weak) */
+      mark.search-highlight {
+        background-color: rgba(34, 197, 94, 0.1); 
+        color: white;
+        border-radius: 4px;
+        padding: 0 2px;
+        border: 1px solid rgba(34, 197, 94, 0.1);
+        backdrop-filter: blur(1px);
+        transition: all 0.3s ease;
+      }
+      
+      /* Active Search Match (Persistent - for Search Nav) */
+      mark.search-highlight.active {
+        background-color: rgba(34, 197, 94, 0.3);
+        border-color: rgba(34, 197, 94, 0.8);
+        box-shadow: 0 0 15px rgba(34, 197, 94, 0.4);
+        font-weight: 700;
+        z-index: 10;
+        position: relative;
+        transform: scale(1.05);
+      }
+
+      /* Transient Flash Animation (Structure Nav) */
+      @keyframes greenFlash {
+        0% {
+          background-color: rgba(34, 197, 94, 0.8);
+          border-color: rgba(34, 197, 94, 1);
+          box-shadow: 0 0 25px rgba(34, 197, 94, 0.8);
+          transform: scale(1.1);
+          color: white;
+        }
+        100% {
+          background-color: rgba(34, 197, 94, 0);
+          border-color: transparent;
+          box-shadow: none;
+          transform: scale(1);
+          color: inherit;
+        }
+      }
+
+      mark.search-highlight.flash {
+        animation: greenFlash 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        z-index: 20;
+        position: relative;
+        font-weight: 700;
+        border-radius: 4px;
+      }
     </style>
   <script type="importmap">
 {
@@ -192,7 +274,8 @@
     "react/": "https://aistudiocdn.com/react@^19.2.0/",
     "react": "https://aistudiocdn.com/react@^19.2.0",
     "lucide-react": "https://aistudiocdn.com/lucide-react@^0.555.0",
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/"
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+    "react-dom": "https://aistudiocdn.com/react-dom@^19.2.0"
   }
 }
 </script>

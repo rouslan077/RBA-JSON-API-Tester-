@@ -1,31 +1,54 @@
+
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Save, AlertTriangle, Check, Copy, Eraser, Search, Lightbulb } from 'lucide-react';
+import { X, Save, AlertTriangle, Check, Copy, Eraser, Search, Lightbulb, FileText, Plus, Clipboard, MousePointerClick, AlignLeft, Trash2 } from 'lucide-react';
 
 interface RawEditorModalProps {
   isOpen: boolean;
   initialValue: string;
+  initialName?: string;
+  isCreating?: boolean;
   onClose: () => void;
-  onSave: (newValue: string) => void;
+  onSave: (newValue: string, newName?: string) => void;
 }
 
-export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialValue, onClose, onSave }) => {
+export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialValue, initialName, isCreating, onClose, onSave }) => {
   const [value, setValue] = useState(initialValue);
+  const [name, setName] = useState(initialName || '');
   const [error, setError] = useState<string | null>(null);
   const [errorLocation, setErrorLocation] = useState<string | null>(null);
   const [errorIndex, setErrorIndex] = useState<number | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [clipboardError, setClipboardError] = useState<string | null>(null);
   
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  const isEmpty = value.trim().length === 0;
 
   useEffect(() => {
     setValue(initialValue);
+    setName(initialName || '');
     setError(null);
     setErrorLocation(null);
     setErrorIndex(null);
     setSuggestion(null);
     setSuccessMsg(null);
-  }, [initialValue, isOpen]);
+    setClipboardError(null);
+    
+    // Only validate immediately if there is content
+    if (initialValue && initialValue.trim().length > 0) {
+        validate(initialValue);
+    }
+
+    // Auto focus name input if creating
+    if (isOpen && isCreating && nameInputRef.current) {
+        setTimeout(() => nameInputRef.current?.focus(), 100);
+    } else if (isOpen && !isCreating && textareaRef.current) {
+        // Focus editor if editing
+        setTimeout(() => textareaRef.current?.focus(), 100);
+    }
+  }, [initialValue, initialName, isOpen, isCreating]);
 
   const analyzeSyntaxError = (json: string, pos: number, msg: string): string => {
       if (msg.includes("end of JSON input")) {
@@ -64,6 +87,15 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
   };
 
   const validate = (json: string) => {
+    // If empty, reset errors but return false (invalid but clean state)
+    if (!json.trim()) {
+        setError(null);
+        setErrorLocation(null);
+        setErrorIndex(null);
+        setSuggestion(null);
+        return false;
+    }
+
     try {
       JSON.parse(json);
       setError(null);
@@ -107,15 +139,20 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
     setValue(newVal);
     validate(newVal);
     setSuccessMsg(null);
+    setClipboardError(null);
   };
 
   const handleSave = () => {
+    if (isCreating && !name.trim()) {
+        setError("Filename is required");
+        return;
+    }
     if (validate(value)) {
-      onSave(value);
+      onSave(value, name);
     }
   };
 
-  const handleCleanSAP = () => {
+  const handleCleanPayload = () => {
       try {
           const raw = JSON.parse(value);
           
@@ -124,16 +161,23 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
 
               let current = item;
 
-              if (typeof current === 'object' && 'd' in current) {
-                  current = current.d;
-              }
-              
-              if (typeof current === 'object' && 'results' in current && Array.isArray(current.results)) {
-                  current = current.results;
-              }
-
-              if (typeof current === 'object' && 'value' in current && Array.isArray(current.value)) {
-                  current = current.value;
+              // Robust Recursive unwrapping for API payloads (d, results, value)
+              // Loops to handle nested scenarios like: { d: { results: { value: [...] } } }
+              let unwrapped = true;
+              while (unwrapped && typeof current === 'object' && current !== null) {
+                  unwrapped = false;
+                  
+                  // Prioritize array wrappers common in APIs
+                  if ('d' in current) {
+                      current = current.d;
+                      unwrapped = true;
+                  } else if ('results' in current && (Array.isArray(current.results) || typeof current.results === 'object')) {
+                      current = current.results;
+                      unwrapped = true;
+                  } else if ('value' in current && (Array.isArray(current.value) || typeof current.value === 'object')) {
+                      current = current.value;
+                      unwrapped = true;
+                  }
               }
 
               if (Array.isArray(current)) {
@@ -143,6 +187,7 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
               if (typeof current === 'object') {
                   const newItem: any = {};
                   Object.keys(current).forEach(k => {
+                      // Remove technical metadata fields
                       if (k === '__metadata' || k === '__deferred' || k.startsWith('__') || k.startsWith('@odata')) {
                           return;
                       }
@@ -157,10 +202,11 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
           const cleanedData = clean(raw);
           const formatted = JSON.stringify(cleanedData, null, 2);
           setValue(formatted);
-          setSuccessMsg("Cleaned SAP/OData payload!");
+          setSuccessMsg("Payload cleaned!");
           setTimeout(() => setSuccessMsg(null), 2500);
       } catch (e) {
           setSuccessMsg(null);
+          setError("Cannot clean invalid JSON");
       }
   };
 
@@ -177,10 +223,57 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
       }
   };
 
+  // --- SMART TOOLBAR ACTIONS ---
+
+  const handleSelectAll = () => {
+    if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.select();
+    }
+  };
+
   const handleCopy = () => {
     navigator.clipboard.writeText(value);
     setSuccessMsg("Copied to clipboard!");
     setTimeout(() => setSuccessMsg(null), 2000);
+    if (textareaRef.current) textareaRef.current.focus();
+  };
+
+  const handlePaste = async () => {
+      try {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+              setValue(text);
+              validate(text);
+              setSuccessMsg("Pasted!");
+              setTimeout(() => setSuccessMsg(null), 2000);
+              if (textareaRef.current) textareaRef.current.focus();
+          }
+      } catch (err) {
+          // Browser denied access or not supported
+          setClipboardError("Browser blocked paste. Please use Ctrl+V");
+          if (textareaRef.current) textareaRef.current.focus();
+          setTimeout(() => setClipboardError(null), 4000);
+      }
+  };
+
+  const handleClear = () => {
+      setValue('');
+      setError(null);
+      setSuggestion(null);
+      setClipboardError(null);
+      if (textareaRef.current) textareaRef.current.focus();
+  };
+
+  const handleFormat = () => {
+      try {
+          const parsed = JSON.parse(value);
+          setValue(JSON.stringify(parsed, null, 2));
+          setSuccessMsg("Formatted!");
+          setTimeout(() => setSuccessMsg(null), 2000);
+      } catch (e) {
+          setError("Cannot format invalid JSON");
+      }
   };
 
   if (!isOpen) return null;
@@ -189,53 +282,130 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
       <div className="bg-bgSurface border border-border rounded-2xl shadow-2xl w-full max-w-4xl flex flex-col h-[85vh] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-bgDark/50">
-          <div className="flex flex-col justify-center">
-             <div className="flex items-center gap-3 mb-1">
-                <h2 className="text-sm font-bold text-textMain uppercase tracking-wide">Raw Source Editor</h2>
-                {successMsg && (
-                    <span className="text-[10px] font-bold text-green-400 animate-fade-in flex items-center gap-1">
-                        <Check size={10} /> {successMsg}
-                    </span>
-                )}
-             </div>
-             
-             {/* Validation Status */}
-             <div className="h-5 flex items-center">
-                 {error ? (
-                    <div className="flex items-center gap-2 text-red-400 animate-fade-in">
-                        <span className="text-[10px] font-bold flex items-center gap-1 bg-red-500/10 px-2 py-0.5 rounded-full border border-red-500/20">
-                            <AlertTriangle size={10} /> Invalid JSON
+        <div className="flex flex-col border-b border-border bg-bgDark/50">
+            {/* Title Bar */}
+            <div className="flex items-center justify-between px-6 py-3">
+                <div className="flex items-center gap-3">
+                    <h2 className="text-sm font-bold text-textMain uppercase tracking-wide">
+                        {isCreating ? 'Create New File' : 'Raw Source Editor'}
+                    </h2>
+                    {successMsg && (
+                        <span className="text-[10px] font-bold text-green-400 animate-fade-in flex items-center gap-1">
+                            <Check size={10} /> {successMsg}
                         </span>
-                    </div>
-                 ) : (
-                    <span className="text-[10px] font-bold text-accent flex items-center gap-1 bg-accent/10 px-2 py-0.5 rounded-full border border-accent/20">
-                      <Check size={10} /> Valid Syntax
-                    </span>
-                 )}
-             </div>
-          </div>
+                    )}
+                    {clipboardError && (
+                        <span className="text-[10px] font-bold text-orange-400 animate-fade-in flex items-center gap-1">
+                            <AlertTriangle size={10} /> {clipboardError}
+                        </span>
+                    )}
+                </div>
+                <button onClick={onClose} className="text-textMuted hover:text-textMain transition bg-bgHover p-1.5 rounded-lg">
+                    <X size={16} />
+                </button>
+            </div>
 
-          <button onClick={onClose} className="text-textMuted hover:text-textMain transition bg-bgHover p-1.5 rounded-lg">
-            <X size={16} />
-          </button>
+            {/* Inputs & Status Bar */}
+            <div className="flex items-center gap-4 px-6 pb-3">
+                {isCreating && (
+                    <div className="flex items-center gap-2 flex-1 max-w-md bg-black/30 border border-border focus-within:border-accent rounded-lg px-3 py-1.5 transition-colors">
+                         <FileText size={14} className="text-textMuted" />
+                         <input 
+                            ref={nameInputRef}
+                            type="text" 
+                            className="bg-transparent text-sm text-white focus:outline-none w-full placeholder-gray-600"
+                            placeholder="Enter filename..."
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') textareaRef.current?.focus();
+                            }}
+                         />
+                    </div>
+                )}
+                
+                {/* Validation Badge */}
+                <div className="flex items-center ml-auto">
+                    {isEmpty ? (
+                        <span className="text-[10px] font-bold text-gray-500 flex items-center gap-1 bg-gray-800/50 px-2 py-0.5 rounded-full border border-gray-700/50">
+                             Waiting for content...
+                        </span>
+                    ) : error ? (
+                        <div className="flex items-center gap-2 text-red-400 animate-fade-in">
+                            <span className="text-[10px] font-bold flex items-center gap-1 bg-red-500/10 px-2 py-0.5 rounded-full border border-red-500/20">
+                                <AlertTriangle size={10} /> Invalid JSON
+                            </span>
+                        </div>
+                    ) : (
+                        <span className="text-[10px] font-bold text-accent flex items-center gap-1 bg-accent/10 px-2 py-0.5 rounded-full border border-accent/20">
+                            <Check size={10} /> Valid Syntax
+                        </span>
+                    )}
+                </div>
+            </div>
         </div>
         
         {/* Editor Area */}
-        <div className="flex-1 p-0 relative group flex flex-col">
+        <div className="flex-1 p-0 relative group flex flex-col bg-[#050505]">
+          
+          {/* Smart Floating Toolbar */}
+          <div className="absolute top-3 right-4 flex items-center gap-1 bg-bgSurface/90 backdrop-blur border border-border p-1 rounded-lg shadow-xl z-20 opacity-90 hover:opacity-100 transition-opacity">
+               <button 
+                  onClick={handlePaste}
+                  className="p-1.5 hover:bg-bgHover rounded text-textMuted hover:text-white transition-colors"
+                  title="Paste from Clipboard (or use Ctrl+V)"
+               >
+                  <Clipboard size={14} />
+               </button>
+               <button 
+                  onClick={handleCopy}
+                  className="p-1.5 hover:bg-bgHover rounded text-textMuted hover:text-white transition-colors"
+                  title="Copy to Clipboard (Ctrl+C)"
+                  disabled={isEmpty}
+               >
+                  <Copy size={14} />
+               </button>
+               <div className="w-px h-3 bg-border mx-1" />
+               <button 
+                  onClick={handleSelectAll}
+                  className="p-1.5 hover:bg-bgHover rounded text-textMuted hover:text-white transition-colors"
+                  title="Select All (Ctrl+A)"
+                  disabled={isEmpty}
+               >
+                  <MousePointerClick size={14} />
+               </button>
+               <button 
+                  onClick={handleFormat}
+                  className="p-1.5 hover:bg-bgHover rounded text-textMuted hover:text-accent transition-colors"
+                  title="Format / Prettify"
+                  disabled={isEmpty || !!error}
+               >
+                  <AlignLeft size={14} />
+               </button>
+               <div className="w-px h-3 bg-border mx-1" />
+               <button 
+                  onClick={handleClear}
+                  className="p-1.5 hover:bg-red-500/10 rounded text-textMuted hover:text-red-400 transition-colors"
+                  title="Clear Editor"
+                  disabled={isEmpty}
+               >
+                  <Trash2 size={14} />
+               </button>
+          </div>
+
           <textarea
             ref={textareaRef}
             value={value}
             onChange={handleChange}
             spellCheck={false}
-            className={`flex-1 w-full bg-[#050505] font-mono text-sm p-6 resize-none focus:outline-none leading-relaxed selection:bg-accent/20 transition-colors
+            className={`flex-1 w-full bg-transparent font-mono text-sm p-6 pt-12 resize-none focus:outline-none leading-relaxed selection:bg-accent/20 transition-colors custom-scrollbar
                 ${error ? 'text-red-50' : 'text-gray-300'}
             `}
-            placeholder="{ ... }"
+            placeholder={isCreating ? "Paste your JSON payload here..." : "{ ... }"}
           />
           
           {/* Suggestion Box (Only shows on error) */}
-          {error && suggestion && (
+          {error && suggestion && !isEmpty && (
               <div className="bg-yellow-500/10 border-t border-yellow-500/20 p-3 px-6 animate-fade-in">
                   <div className="flex items-start gap-3">
                       <Lightbulb size={16} className="text-yellow-500 mt-0.5 shrink-0" />
@@ -252,17 +422,6 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
                   </div>
               </div>
           )}
-
-          {/* Floating Actions inside Editor */}
-          <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button 
-                onClick={handleCopy}
-                className="p-2 bg-bgSurface/80 backdrop-blur border border-border rounded-lg text-textMuted hover:text-white hover:border-accent transition-all shadow-lg"
-                title="Copy Raw Text"
-              >
-                  <Copy size={14} />
-              </button>
-          </div>
         </div>
 
         {/* Footer */}
@@ -270,14 +429,14 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
           
           {/* Actions */}
           <div className="flex items-center gap-2">
-             {!error && (
+             {!isEmpty && !error && (
                 <button 
-                    onClick={handleCleanSAP}
+                    onClick={handleCleanPayload}
                     className="text-xs font-medium text-textMuted hover:text-accent flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-accent/10 transition-colors border border-transparent hover:border-accent/20"
-                    title="Recursively unwrap 'd', 'results', 'value' and remove technical metadata"
+                    title="Recursively unwrap (d, results, value) and remove metadata"
                 >
                     <Eraser size={14} />
-                    <span>Clean SAP Payload</span>
+                    <span>Clean Payload</span>
                 </button>
              )}
           </div>
@@ -291,10 +450,11 @@ export const RawEditorModal: React.FC<RawEditorModalProps> = ({ isOpen, initialV
             </button>
             <button 
                 onClick={handleSave}
-                disabled={!!error}
+                disabled={isEmpty || !!error || (isCreating && !name.trim())}
                 className="px-5 py-2 text-xs font-bold bg-white text-black rounded-lg hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-all shadow-lg"
             >
-                <Save size={14} /> Save Changes
+                {isCreating ? <Plus size={14} /> : <Save size={14} />} 
+                {isCreating ? 'Create File' : 'Save Changes'}
             </button>
           </div>
         </div>

@@ -1,5 +1,5 @@
 {
-  "name": "API standard JSON tester",
+  "name": "API standard JSON by RBA",
   "description": "A dark-themed, high-performance JSON editor with real-time value synchronization across identical keys, undo/redo history, and file management.",
   "requestFramePermissions": []
 }

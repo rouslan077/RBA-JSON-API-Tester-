@@ -1,4 +1,5 @@
 
+
 export type NodeType = 'file' | 'folder';
 
 export interface FileSystemItem {
@@ -11,6 +12,8 @@ export interface FileSystemItem {
   isValid?: boolean;
   history?: any[];
   historyIndex?: number;
+  lastModified?: number; // Timestamp for human-centered context
+  rank?: number; // For manual ordering
 }
 
 export interface FileSystemState {
@@ -26,6 +29,13 @@ export interface ToastMessage {
 export type JsonValueType = string | number | boolean | null;
 
 export type VariantRegistry = Record<string, JsonValueType[]>;
+
+export interface UpdateEvent {
+  key: string;
+  path: string;
+  sync: boolean;
+  timestamp: number;
+}
 
 export const INITIAL_PAYLOAD = {
   "Product": "API-RBAZKMA123",
